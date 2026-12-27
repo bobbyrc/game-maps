@@ -1,0 +1,5 @@
+[
+  { "id": "sample-harbour", "name": "Sample Harbour", "category": "settlement", "x": 1200, "y": -800, "elevation": 12, "source": "sample" },
+  { "id": "sample-ridge", "name": "Sample Ridge", "category": "landmark", "x": -1500, "y": 900, "elevation": 420, "source": "sample" },
+  { "id": "sample-lookout", "name": "Sample Lookout", "category": "tower", "x": 300, "y": 1600, "elevation": 210, "source": "sample" }
+]
