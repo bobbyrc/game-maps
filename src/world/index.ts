@@ -112,7 +112,11 @@ export const createWorld: CreateWorld = (container, places, onSelect) => {
     controls.target.set(pose.target.x, pose.target.y, pose.target.z)
     camera.lookAt(controls.target)
   }
+  // A place can be selected before the container has a size, and a flight needs a real start.
+  applyPose(overview(field, 1))
+
   const flyTo = (to: Pose, duration = FLIGHT_MS) => {
+    setHovered(-1)
     // Without damping, update() spends whatever is left of an earlier drag at once.
     const from = currentPose()
     controls.enableDamping = false
@@ -124,7 +128,7 @@ export const createWorld: CreateWorld = (container, places, onSelect) => {
   }
   const interrupt = () => {
     flight = null
-    atHome = false
+    setHovered(-1)
   }
 
   const keepAboveGround = () => {
@@ -288,6 +292,7 @@ export const createWorld: CreateWorld = (container, places, onSelect) => {
   on('pointermove', (event) => {
     const slop = event.pointerType === 'mouse' ? CLICK_SLOP : TOUCH_SLOP
     if (press && Math.hypot(event.clientX - press.x, event.clientY - press.y) > slop) press = null
+    if (dragging && !press) atHome = false
     if (event.pointerType === 'mouse') setHovered(event.buttons ? -1 : pick(event))
   })
   on('pointerup', (event) => {
@@ -296,16 +301,21 @@ export const createWorld: CreateWorld = (container, places, onSelect) => {
     const i = pick(event)
     onSelect(i < 0 ? null : places[i]!.id)
   })
+  on('wheel', () => (atHome = false))
   on('pointercancel', () => (press = null))
   on('pointerleave', () => setHovered(-1))
   on('keydown', (event) => {
-    if (event.key.startsWith('Arrow')) interrupt()
+    if (event.key.startsWith('Arrow')) {
+      interrupt()
+      atHome = false
+    }
     if (event.ctrlKey || event.metaKey || event.altKey) return
     if ('+='.includes(event.key)) zoom(0.8)
     if ('-_'.includes(event.key)) zoom(1.25)
   })
   const zoom = (factor: number) => {
     interrupt()
+    atHome = false
     controls.dollyIn(factor) // also zooms out, for a factor above 1
   }
   canvas.addEventListener('webglcontextrestored', invalidate, { signal: listeners.signal })
