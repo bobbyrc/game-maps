@@ -1,0 +1,115 @@
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { CATEGORY_STYLE } from '../theme'
+import type { Category, Place } from '../types'
+import { formatView } from '../url'
+
+export function Icon({ category }: { category: Category }) {
+  const style = { '--icon': `url(${import.meta.env.BASE_URL}icons/${category}.svg)` } as CSSProperties
+  return <span className="icon" aria-hidden="true" style={style} />
+}
+
+const n = (v: number) => (Math.round(v) || 0).toLocaleString('en')
+
+interface Props {
+  place: Place
+  done: boolean
+  visible: boolean
+  takeFocus: boolean
+  onDone: (on: boolean) => void
+  onReveal: () => void
+  onClose: () => void
+}
+
+export function Detail({ place, done, visible, takeFocus, onDone, onReveal, onClose }: Props) {
+  const { label, color } = CATEGORY_STYLE[place.category]
+  const heading = useRef<HTMLHeadingElement>(null)
+  const [copied, setCopied] = useState(false)
+  const [copyFailed, setCopyFailed] = useState(false)
+  const link = location.origin + location.pathname + formatView({ place: place.id, hidden: [], query: '' })
+  const source = place.source.startsWith('https://') ? (
+    <a href={place.source} target="_blank" rel="noreferrer">
+      {place.source.split('/')[2]}
+    </a>
+  ) : place.source === 'sample' ? (
+    'Sample data'
+  ) : (
+    place.source
+  )
+
+  useEffect(() => {
+    if (takeFocus) heading.current?.focus({ preventScroll: true })
+  }, [])
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(link)
+      setCopied(true)
+    } catch {
+      setCopyFailed(true)
+    }
+  }
+
+  return (
+    <aside className="detail plate" aria-labelledby="detail-name" style={{ '--color': color } as CSSProperties}>
+      <p className="detail-category">
+        <Icon category={place.category} />
+        {label}
+      </p>
+      <h2 id="detail-name" ref={heading} tabIndex={-1}>
+        {place.name}
+      </h2>
+      <dl>
+        <div>
+          <dt>East</dt>
+          <dd>{n(place.x)}</dd>
+        </div>
+        <div>
+          <dt>North</dt>
+          <dd>{n(place.y)}</dd>
+        </div>
+        <div>
+          <dt>Height</dt>
+          <dd>{n(place.elevation)}</dd>
+        </div>
+        <div>
+          <dt>Source</dt>
+          <dd>{source}</dd>
+        </div>
+      </dl>
+      {!visible && (
+        <p className="hidden-note">
+          Hidden by your search or filters.{' '}
+          <button
+            type="button"
+            className="text-button"
+            onClick={() => {
+              onReveal()
+              heading.current?.focus({ preventScroll: true })
+            }}
+          >
+            Show on map
+          </button>
+        </p>
+      )}
+      <label className="done">
+        <input type="checkbox" checked={done} onChange={(e) => onDone(e.target.checked)} />
+        Done
+      </label>
+      <button type="button" className="button" onClick={copy}>
+        {copied ? 'Link copied' : 'Copy link'}
+      </button>
+      <span role="status" className="sr-only">
+        {copied ? 'Link copied' : ''}
+      </span>
+      {copyFailed && (
+        <label className="copy-fallback">
+          Copying is blocked. Copy this link:
+          <input readOnly value={link} onFocus={(e) => e.currentTarget.select()} />
+        </label>
+      )}
+      <button type="button" className="close" aria-label="Close" title="Close" onClick={onClose}>
+        ×
+      </button>
+    </aside>
+  )
+}

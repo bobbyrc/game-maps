@@ -1,0 +1,698 @@
+/* A chart table at night: ink plates, a map-border strip, and lamplight as the only accent. */
+:root {
+  color-scheme: dark;
+  --bg: #0f1720; /* BACKGROUND in src/theme.ts */
+  --plate: #15202bf5;
+  --raised: #20303e;
+  --line: #34475a;
+  --edge: #74899c;
+  --ink: #edf1f4;
+  --ink-soft: #adbbc8;
+  --lamp: #ffdca8;
+  --warn: #ffb4a6;
+  --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+  --keyboard: 0px;
+  --free: 392px; /* where the map starts: the control panel plus its margins */
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--ink);
+  font: 14px/1.45 'Avenir Next', 'Segoe UI', system-ui, sans-serif;
+}
+
+h1,
+h2,
+p,
+ul,
+dl,
+dd {
+  margin: 0;
+  padding: 0;
+}
+
+button,
+input {
+  color: inherit;
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--lamp);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Starts beside the panel, because the 3D view centres the chart in whatever space it is given. */
+.view {
+  position: fixed;
+  inset: 0 0 0 var(--free);
+}
+
+/* The terrain is lighter than the page, so its cut edge has to fade out beside the panel. */
+.view::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: min(48px, 8%); /* must end before the first pin: a dimmed pin means done */
+  background: linear-gradient(90deg, var(--bg), transparent);
+  pointer-events: none;
+}
+
+.plate {
+  position: fixed;
+  z-index: 1;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--plate);
+  box-shadow: 0 8px 32px #0008;
+}
+
+/* The alternating strip that frames a printed chart. */
+.controls::before,
+.detail::before {
+  content: '';
+  flex: none;
+  height: 5px;
+  border-bottom: 1px solid var(--line);
+  background: repeating-linear-gradient(90deg, var(--edge) 0 24px, transparent 24px 48px);
+}
+
+.controls {
+  top: 16px;
+  left: 16px;
+  display: flex;
+  flex-direction: column;
+  width: 360px;
+  max-height: calc(100dvh - 32px);
+}
+
+.masthead {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 12px 16px 8px;
+}
+
+h1,
+.detail h2 {
+  font-family: var(--serif);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+h1 {
+  flex: 1;
+  font-size: 20px;
+}
+
+.tally {
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.tally strong {
+  color: var(--lamp);
+  font-weight: 600;
+}
+
+/* Overall progress, drawn as a chart's scale bar with ten divisions. */
+.scale {
+  position: relative;
+  flex: none;
+  height: 8px;
+  margin: 0 16px;
+  border: 1px solid var(--edge);
+}
+
+.scale span {
+  display: block;
+  height: 100%;
+  background: var(--lamp);
+}
+
+.scale::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), var(--edge) calc(10% - 1px) 10%);
+}
+
+.search {
+  position: relative;
+  padding: 16px 16px 12px;
+}
+
+.search label {
+  color: var(--ink-soft);
+}
+
+.search kbd {
+  float: right;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--ink-soft);
+  font: 12px/18px ui-monospace, monospace;
+}
+
+.search input {
+  display: block;
+  width: 100%;
+  height: 44px;
+  margin-top: 4px;
+  padding: 0 44px 0 12px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  background: var(--bg);
+  font-size: 16px;
+}
+
+.clear,
+.close {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: none;
+  color: var(--ink-soft);
+  font-size: 22px;
+  line-height: 1;
+}
+
+.clear {
+  right: 16px;
+  bottom: 12px;
+}
+
+.sheet-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.filters {
+  flex: none;
+  padding: 0 16px;
+}
+
+.filter-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+
+.icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  background: var(--color);
+  mask: var(--icon) center / contain no-repeat;
+}
+
+.filter {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  column-gap: 10px;
+  align-items: center;
+  min-height: 44px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--raised);
+  text-align: left;
+  line-height: 1.25;
+}
+
+.filter .icon {
+  grid-row: span 2;
+}
+
+.filter-count {
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Dashed, as charts draw what has not been surveyed; the strike keeps it from relying on colour. */
+.filter[aria-pressed='false'] {
+  border-style: dashed;
+  border-color: var(--edge);
+  background: none;
+  color: var(--ink-soft);
+}
+
+.filter[aria-pressed='false'] .icon {
+  background: var(--edge);
+}
+
+.filter[aria-pressed='false'] .filter-label {
+  text-decoration: line-through;
+}
+
+.results-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  padding: 0 16px;
+}
+
+.results-head h2 {
+  color: var(--ink-soft);
+  font-size: 14px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.text-button {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--lamp);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.empty {
+  padding: 0 16px 8px;
+}
+
+.empty p {
+  overflow-wrap: anywhere;
+}
+
+.results {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  border-top: 1px solid var(--line);
+  list-style: none;
+  overscroll-behavior: contain;
+}
+
+.results:empty {
+  display: none;
+}
+
+.results:focus-visible {
+  outline-offset: -2px;
+}
+
+.result {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 8px 16px;
+  cursor: pointer;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 44px;
+}
+
+.result-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.result-done {
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
+.result-done::before {
+  content: '✓ ';
+  color: var(--lamp);
+}
+
+.result[aria-selected='true'] {
+  background: var(--raised);
+  box-shadow: inset 3px 0 var(--lamp);
+}
+
+.result.is-active {
+  outline: 2px solid var(--edge);
+  outline-offset: -2px;
+}
+
+.progress {
+  display: grid;
+  flex: none;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--line);
+}
+
+.button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  background: none;
+  cursor: pointer;
+}
+
+.file {
+  position: relative;
+}
+
+.file:has(:focus-visible) {
+  outline: 2px solid var(--lamp);
+  outline-offset: 2px;
+}
+
+.message,
+.problem {
+  grid-column: 1 / -1;
+}
+
+.message:empty {
+  display: none;
+}
+
+.problem {
+  color: var(--warn);
+}
+
+.detail {
+  top: 16px;
+  right: 16px;
+  display: flex;
+  flex-direction: column;
+  width: 320px;
+  max-height: calc(100dvh - 64px); /* leaves room for the note below */
+  overflow-y: auto;
+}
+
+.detail > * {
+  margin-inline: 16px;
+}
+
+.detail::before {
+  margin-bottom: 12px;
+}
+
+.close {
+  top: 6px;
+  right: 0;
+  margin: 0 !important;
+}
+
+.detail-category {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  padding-right: 32px;
+  color: var(--ink-soft);
+}
+
+.detail h2 {
+  margin-block: 4px 12px;
+  outline: none; /* focused by script so screen readers start here; it is not a control */
+  font-size: 26px;
+  overflow-wrap: anywhere;
+}
+
+dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+
+dt {
+  color: var(--ink-soft);
+}
+
+dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+a {
+  color: var(--lamp);
+  text-underline-offset: 3px;
+}
+
+.hidden-note {
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-soft);
+}
+
+.done {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  margin-top: 8px;
+  padding: 0 14px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  background: var(--raised);
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.done input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--lamp);
+}
+
+.done:has(:checked) {
+  border-color: var(--lamp);
+}
+
+.detail > .button {
+  margin-block: 8px 16px;
+}
+
+.copy-fallback {
+  margin-bottom: 16px;
+}
+
+.copy-fallback input {
+  width: 100%;
+  height: 44px;
+  margin-top: 4px;
+  padding: 0 12px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  background: var(--bg);
+  font-size: 16px;
+}
+
+.note {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 1;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--plate);
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
+.view-failed {
+  right: 16px;
+  bottom: 48px;
+  left: var(--free);
+  max-width: 320px;
+  padding: 12px 16px;
+  color: var(--warn);
+}
+
+.sheet-toggle {
+  display: none;
+}
+
+@media (hover: hover) {
+  .result:hover,
+  .button:hover,
+  .filter:hover {
+    background: var(--raised);
+  }
+
+  .filter[aria-pressed='true']:hover,
+  .done:hover {
+    background: var(--line);
+  }
+
+  .clear:hover,
+  .close:hover {
+    color: var(--ink);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .scale span {
+    transition: width 200ms ease-out;
+  }
+}
+
+/* Two plates would cover most of the map, so an open place takes the panel's spot. */
+@media (max-width: 1100px) {
+  .has-place .controls {
+    display: none;
+  }
+
+  .detail {
+    right: auto;
+    left: 16px;
+  }
+}
+
+@media (max-width: 640px), (max-height: 720px) {
+  .filters {
+    padding: 0;
+  }
+
+  .filter-row {
+    display: flex;
+    overflow-x: auto;
+    padding: 4px 16px;
+  }
+
+  .filter {
+    flex: none;
+  }
+
+  /* Keep three rows on short screens; the export buttons scroll instead. */
+  .sheet-body {
+    overflow-y: auto;
+  }
+
+  .results {
+    flex: 1 0 0;
+    min-height: 132px;
+  }
+}
+
+@media (max-width: 640px) {
+  .controls,
+  .detail {
+    inset: auto 0 var(--keyboard);
+    width: auto;
+    max-height: 50dvh;
+    border-width: 1px 0 0;
+    border-radius: 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .controls.is-open {
+    height: 50dvh;
+  }
+
+  .controls:not(.is-open) .sheet-body,
+  .search kbd {
+    display: none;
+  }
+
+  /* The label sits inside the empty field, and stays readable to screen readers once it has text. */
+  .search label {
+    position: absolute;
+    top: 20px;
+    left: 29px;
+    pointer-events: none;
+  }
+
+  .search:has(input:not(:placeholder-shown)) label {
+    clip-path: inset(50%);
+  }
+
+  .masthead {
+    align-items: center;
+    gap: 8px;
+    padding: 0 16px;
+  }
+
+  h1 {
+    font-size: 18px;
+    white-space: nowrap;
+  }
+
+  .sheet-toggle {
+    display: block;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--lamp);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .search {
+    padding: 8px 16px;
+  }
+
+  .search input {
+    margin-top: 0;
+  }
+
+  .clear {
+    bottom: 8px;
+  }
+
+  .results-head {
+    min-height: 32px;
+  }
+
+  .progress {
+    padding-block: 8px;
+  }
+
+  .note {
+    top: 8px;
+    right: auto;
+    bottom: auto;
+    left: 8px;
+  }
+
+  .view {
+    left: 0;
+  }
+
+  .view::after {
+    content: none;
+  }
+
+  .view-failed {
+    inset: 40px 8px auto;
+    max-width: none;
+  }
+}
