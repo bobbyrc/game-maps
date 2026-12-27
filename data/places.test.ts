@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
-import { CATEGORIES } from '../src/types'
+import { CATEGORIES, LABEL_KINDS } from '../src/types'
+import labels from './botw/labels.json'
 import places from './botw/places.json'
 
 test('places are well formed', () => {
@@ -31,5 +32,35 @@ test('every category has its expected number of places', () => {
     fountain: 4,
     dungeon: 1,
     landmark: 118,
+  })
+})
+
+test('labels are well formed and do not clash with places', () => {
+  expect(labels.length).toBe(491)
+  const ids = [...places, ...labels].map((p) => p.id)
+  expect(new Set(ids).size).toBe(ids.length)
+  for (const l of labels) {
+    expect(Object.keys(l)).toEqual(['id', 'name', 'x', 'y', 'kind'])
+    expect(l.id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/)
+    expect(l.name).not.toBe('')
+    expect(l.name).toBe(l.name.trim())
+    expect(LABEL_KINDS).toContain(l.kind)
+    expect(Math.abs(l.x)).toBeLessThanOrEqual(6000)
+    expect(Math.abs(l.y)).toBeLessThanOrEqual(5000)
+  }
+})
+
+test('labels have the expected counts by kind', () => {
+  const counts = Object.fromEntries(
+    LABEL_KINDS.map((k) => [k, labels.filter((l) => l.kind === k).length]),
+  )
+  expect(counts).toEqual({
+    peak: 52,
+    water: 162,
+    forest: 23,
+    plain: 62,
+    ruins: 8,
+    crossing: 10,
+    other: 174,
   })
 })

@@ -25,7 +25,7 @@ export function overview(field: Field, aspect: number): Pose {
   const tall = aspect < 0.8
   const polar = tall ? 0.55 : 0.86
   const azimuth = tall ? -0.12 : -0.3
-  const margin = tall ? 1.1 : 1.2
+  const margin = tall ? 1.08 : 1.1
   const z = field.halfZ * 0.28
   const target = { x: 0, y: field.heightAt(0, z), z }
 

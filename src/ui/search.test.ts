@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { Category, Place } from '../types'
-import { searchPlaces } from './search'
+import type { Category, Label, Place } from '../types'
+import { searchLabels, searchPlaces } from './search'
 
 function place(id: string, name: string, category: Category = 'shrine'): Place {
   return { id, name, category, x: 0, y: 0, elevation: 0, source: 'sample' }
@@ -53,5 +53,29 @@ describe('searchPlaces', () => {
     const input = [place('b', 'Bravo'), place('a', 'Alpha')]
     searchPlaces(input, [], '')
     expect(input.map((p) => p.id)).toEqual(['b', 'a'])
+  })
+})
+
+describe('searchLabels', () => {
+  const labels: Label[] = [
+    { id: 'lake', name: 'Sample Lake', x: 0, y: 0, kind: 'water' },
+    { id: 'emile-ridge', name: 'Émile Ridge', x: 0, y: 0, kind: 'peak' },
+    { id: 'sample-ridge', name: 'Sample Ridge', x: 0, y: 0, kind: 'peak' },
+  ]
+
+  it('returns nothing for a blank query', () => {
+    expect(searchLabels(labels, '')).toEqual([])
+    expect(searchLabels(labels, '   ')).toEqual([])
+  })
+
+  it('matches like places: case, accents and prefix order', () => {
+    expect(searchLabels(labels, 'EMILE').map((l) => l.id)).toEqual(['emile-ridge'])
+    expect(searchLabels(labels, 'sam').map((l) => l.id)).toEqual(['lake', 'sample-ridge'])
+  })
+
+  it('does not mutate the input array', () => {
+    const input = [...labels]
+    searchLabels(input, 'sample')
+    expect(input.map((l) => l.id)).toEqual(['lake', 'emile-ridge', 'sample-ridge'])
   })
 })

@@ -1,8 +1,8 @@
-// Builds data/botw/places.json from downloaded copies of objmap's marker files. Never fetches.
-// Usage: node scripts/import-botw.ts <directory>   (files and rules: data/botw/SOURCES.md)
+// Builds data/botw/places.json and data/botw/labels.json from downloaded copies of objmap's marker
+// files. Never fetches. Usage: node scripts/import-botw.ts <directory>   (rules: data/botw/SOURCES.md)
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Category, Place } from '../src/types'
+import type { Category, Label, LabelKind, Place } from '../src/types'
 
 const SOURCE = 'https://objmap.zeldamods.org/game_files/map_summary/MainField/static.json'
 
@@ -24,6 +24,35 @@ const slug = (name: string) =>
     .replace(/['’]/g, '')
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
+// Adds the id to `taken`. A clash gets -2, -3, ... after the slug.
+const uniqueId = (name: string, taken: Set<string>) => {
+  const base = slug(name)
+  let id = base
+  for (let n = 2; taken.has(id); n++) id = `${base}-${n}`
+  taken.add(id)
+  return id
+}
+
+// Whole words, lower case; the first matching rule wins. Our own rule, so it can be wrong.
+const KIND_RULES: ReadonlyArray<readonly [LabelKind, readonly string[]]> = [
+  ['ruins', ['ruins', 'town', 'village', 'abbey', 'temple', 'settlement']],
+  ['crossing', ['bridge', 'pass', 'gate', 'tunnel', 'trail']],
+  [
+    'water',
+    ['lake', 'lakes', 'pond', 'pool', 'river', 'sea', 'bay', 'bight', 'cove', 'lagoon', 'harbor', 'falls', 'spring', 'springs', 'headspring', 'moat', 'swamp', 'bog', 'marsh', 'wetland', 'wetlands'],
+  ],
+  ['peak', ['mount', 'mountain', 'mountains', 'peak', 'peaks', 'summit', 'crest', 'caldera', 'range']],
+  ['forest', ['forest', 'woods', 'grove', 'greenbelt']],
+  [
+    'plain',
+    ['plain', 'plains', 'field', 'meadow', 'prairie', 'grassland', 'grasslands', 'steppe', 'tundra', 'snowfield', 'desert', 'dunes', 'barrens', 'badlands', 'scablands', 'wasteland'],
+  ],
+]
+export function kindOf(name: string): LabelKind {
+  const words = new Set(name.toLowerCase().split(/[^a-z]+/))
+  for (const [kind, list] of KIND_RULES) if (list.some((w) => words.has(w))) return kind
+  return 'other'
+}
 
 function markers(file: unknown, group: string): Marker[] {
   const list = (file as { markers?: Record<string, unknown> } | null)?.markers?.[group]
@@ -39,13 +68,12 @@ function markers(file: unknown, group: string): Marker[] {
 
 export function convert(file: unknown, locationNames: Names, shrineNames: Names): Place[] {
   const places: Place[] = []
+  const taken = new Set<string>()
   const add = (m: Marker, category: Category, names = locationNames, height = m.Translate.Y) => {
     const name = names[m.MessageID ?? '']
     if (typeof name !== 'string' || name === '') throw new Error(`no name for ${m.MessageID}`)
     const { X, Z } = m.Translate
-    const base = slug(name)
-    let id = base
-    for (let n = 2; places.some((p) => p.id === id); n++) id = `${base}-${n}`
+    const id = uniqueId(name, taken)
     places.push({ id, name, category, x: round(X), y: round(-Z), elevation: round(height), source: SOURCE })
   }
 
@@ -82,12 +110,42 @@ export function convert(file: unknown, locationNames: Names, shrineNames: Names)
   return places
 }
 
+// Zero-height Location markers: names with a position and no height, since 0 looks like "not set".
+// Kept in source order. Castle rooms and repeated save flags are dropped as in convert().
+export function convertLabels(file: unknown, locationNames: Names, places: readonly Place[]): Label[] {
+  const taken = new Set(places.map((p) => p.id))
+  const all = markers(file, 'Location')
+  const flagged = new Set(all.filter((m) => m.Translate.Y !== 0 && m.SaveFlag).map((m) => m.SaveFlag))
+  const seen = new Set<string>()
+  const labels: Label[] = []
+  for (const m of all) {
+    if (m.Translate.Y !== 0 || m.MessageID?.startsWith('HyruleCastle_')) continue
+    if (m.SaveFlag) {
+      if (seen.has(m.SaveFlag) || flagged.has(m.SaveFlag)) continue
+      seen.add(m.SaveFlag)
+    }
+    const raw = locationNames[m.MessageID ?? '']
+    if (typeof raw !== 'string' || raw.trim() === '') throw new Error(`no name for ${m.MessageID}`)
+    const name = raw.trim()
+    const { X, Z } = m.Translate
+    labels.push({ id: uniqueId(name, taken), name, x: round(X), y: round(-Z), kind: kindOf(name) })
+  }
+  return labels
+}
+
 if (import.meta.main) {
   const dir = process.argv[2]
   if (!dir) throw new Error('usage: node scripts/import-botw.ts <directory>')
   const read = (name: string) => JSON.parse(readFileSync(join(dir, name), 'utf8'))
-  const places = convert(read('static.json'), read('LocationMarker.json'), read('Dungeon.json'))
-  const out = new URL('../data/botw/places.json', import.meta.url)
-  writeFileSync(out, `[\n${places.map((p) => `  ${JSON.stringify(p)}`).join(',\n')}\n]\n`)
-  console.log(`wrote ${places.length} places`)
+  const names = read('LocationMarker.json')
+  const places = convert(read('static.json'), names, read('Dungeon.json'))
+  const labels = convertLabels(read('static.json'), names, places)
+  const write = (file: string, records: readonly object[]) =>
+    writeFileSync(
+      new URL(`../data/botw/${file}`, import.meta.url),
+      `[\n${records.map((r) => `  ${JSON.stringify(r)}`).join(',\n')}\n]\n`,
+    )
+  write('places.json', places)
+  write('labels.json', labels)
+  console.log(`wrote ${places.length} places and ${labels.length} labels`)
 }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import { CATEGORY_STYLE } from '../theme'
-import type { Category, Place } from '../types'
+import { CATEGORY_STYLE, KIND_LABEL } from '../theme'
+import type { Category, Label, Place } from '../types'
 import { formatView } from '../url'
 
 export function Icon({ category }: { category: Category }) {
@@ -11,7 +11,7 @@ export function Icon({ category }: { category: Category }) {
 const n = (v: number) => (Math.round(v) || 0).toLocaleString('en')
 
 interface Props {
-  place: Place
+  place: Place | Label
   done: boolean
   visible: boolean
   takeFocus: boolean
@@ -21,20 +21,11 @@ interface Props {
 }
 
 export function Detail({ place, done, visible, takeFocus, onDone, onReveal, onClose }: Props) {
-  const { label, color } = CATEGORY_STYLE[place.category]
+  const isPlace = 'category' in place
   const heading = useRef<HTMLHeadingElement>(null)
   const [copied, setCopied] = useState(false)
   const [copyFailed, setCopyFailed] = useState(false)
   const link = location.origin + location.pathname + formatView({ place: place.id, hidden: [], query: '' })
-  const source = place.source.startsWith('https://') ? (
-    <a href={place.source} target="_blank" rel="noreferrer">
-      {place.source.split('/')[2]}
-    </a>
-  ) : place.source === 'sample' ? (
-    'Sample data'
-  ) : (
-    place.source
-  )
 
   useEffect(() => {
     if (takeFocus) heading.current?.focus({ preventScroll: true })
@@ -50,10 +41,14 @@ export function Detail({ place, done, visible, takeFocus, onDone, onReveal, onCl
   }
 
   return (
-    <aside className="detail plate" aria-labelledby="detail-name" style={{ '--color': color } as CSSProperties}>
+    <aside
+      className="detail plate"
+      aria-labelledby="detail-name"
+      style={isPlace ? ({ '--color': CATEGORY_STYLE[place.category].color } as CSSProperties) : undefined}
+    >
       <p className="detail-category">
-        <Icon category={place.category} />
-        {label}
+        {isPlace ? <Icon category={place.category} /> : <span className="name-mark" aria-hidden="true" />}
+        {isPlace ? CATEGORY_STYLE[place.category].label : KIND_LABEL[place.kind]}
       </p>
       <h2 id="detail-name" ref={heading} tabIndex={-1}>
         {place.name}
@@ -67,16 +62,14 @@ export function Detail({ place, done, visible, takeFocus, onDone, onReveal, onCl
           <dt>North</dt>
           <dd>{n(place.y)}</dd>
         </div>
-        <div>
-          <dt>Height</dt>
-          <dd>{n(place.elevation)}</dd>
-        </div>
-        <div>
-          <dt>Source</dt>
-          <dd>{source}</dd>
-        </div>
+        {isPlace && (
+          <div>
+            <dt>Height</dt>
+            <dd>{n(place.elevation)}</dd>
+          </div>
+        )}
       </dl>
-      {!visible && (
+      {!visible && isPlace && (
         <p className="hidden-note">
           Hidden by your search or filters.{' '}
           <button
@@ -91,10 +84,14 @@ export function Detail({ place, done, visible, takeFocus, onDone, onReveal, onCl
           </button>
         </p>
       )}
-      <label className="done">
-        <input type="checkbox" checked={done} onChange={(e) => onDone(e.target.checked)} />
-        Done
-      </label>
+      {isPlace ? (
+        <label className="done">
+          <input type="checkbox" checked={done} onChange={(e) => onDone(e.target.checked)} />
+          Done
+        </label>
+      ) : (
+        <p className="name-only">Name only. There is nothing to check off here.</p>
+      )}
       <button type="button" className="button" onClick={copy}>
         {copied ? 'Link copied' : 'Copy link'}
       </button>

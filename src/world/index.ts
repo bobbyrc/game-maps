@@ -3,8 +3,10 @@ import { MapControls } from 'three/addons/controls/MapControls.js'
 import { BACKGROUND } from '../theme'
 import type { CreateWorld } from '../types'
 import { createField, isHidden } from './field'
+import { createNames, type Rect } from './names'
 import { pickPin, type ScreenPin } from './pick'
 import { STEM, createPins, createShared } from './pins'
+import { createScenery } from './scenery'
 import { createTerrain } from './terrain'
 import {
   FIELD_OF_VIEW,
@@ -26,7 +28,7 @@ const OPENING_MS = 2200
 const CLICK_SLOP = 5
 const TOUCH_SLOP = 12
 
-export const createWorld: CreateWorld = (container, places, onSelect) => {
+export const createWorld: CreateWorld = (container, places, labels, onSelect) => {
   const root = document.createElement('div')
   root.style.cssText = `position:relative;width:100%;height:100%;overflow:hidden;background:${BACKGROUND}`
   container.append(root)
@@ -35,7 +37,7 @@ export const createWorld: CreateWorld = (container, places, onSelect) => {
   try {
     renderer = new WebGLRenderer({ antialias: true })
   } catch {
-    root.style.cssText += ';display:grid;place-items:center;color:#e8e6df;font:16px/1.5 system-ui'
+    root.style.cssText += ';display:grid;place-items:center;color:#1d2a30;font:16px/1.5 system-ui'
     const message = document.createElement('p')
     message.style.cssText = 'max-width:36ch;margin:24px;text-align:center'
     message.textContent =
@@ -55,17 +57,22 @@ export const createWorld: CreateWorld = (container, places, onSelect) => {
   root.append(canvas)
   renderer.setClearColor(BACKGROUND)
 
-  const field = createField(places)
-  const feet = places.map(field.locate)
-  const indexOf = new Map(places.map((p, i) => [p.id, i]))
+  const field = createField(places, labels)
+  /** Places first, so an index below places.length has a pin and any other is only a name. */
+  const spots = [...places, ...labels]
+  const feet = spots.map(field.locate)
+  const indexOf = new Map(spots.map((s, i) => [s.id, i]))
   const shared = createShared()
   const terrain = createTerrain(field, shared)
-  const pins = createPins(places, feet, shared)
-  const scene = new Scene().add(terrain.mesh, pins.mesh)
+  const pinFeet = feet.slice(0, places.length)
+  const scenery = createScenery(field, pinFeet, labels, shared)
+  const pins = createPins(places, pinFeet, shared)
+  const scene = new Scene().add(terrain.mesh, scenery.group, pins.mesh)
   const camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, 1, 4000)
 
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   const controls = new MapControls(camera, canvas)
+  const names = createNames(root, spots, reducedMotion.matches)
   controls.minDistance = MIN_DISTANCE
   controls.maxPolarAngle = MAX_POLAR
   controls.dampingFactor = 0.12
@@ -89,15 +96,17 @@ export const createWorld: CreateWorld = (container, places, onSelect) => {
   const label = () => {
     const element = document.createElement('div')
     element.style.cssText =
-      'position:absolute;left:0;top:0;display:none;max-width:min(240px,80%);padding:4px 8px;' +
-      'border-radius:4px;background:#080d14e6;color:#fff;font:500 14px/1.4 system-ui;' +
+      'position:absolute;left:0;top:0;z-index:2;display:none;max-width:min(240px,80%);padding:4px 8px;' +
+      'border-radius:4px;background:#22303a;color:#fdf6e3;font:600 14px/1.4 "Avenir Next","Segoe UI",system-ui;' +
       'pointer-events:none;overflow-wrap:anywhere;width:max-content'
+    // The page already gives the name in its list and details.
+    element.setAttribute('aria-hidden', 'true')
     root.append(element)
     return element
   }
   const hoverLabel = label()
   const selectedLabel = label()
-  selectedLabel.style.boxShadow = 'inset 0 0 0 1px #ffffff80'
+  selectedLabel.style.boxShadow = '0 0 0 2px #fdf6e3'
 
   const invalidate = () => {
     if (!frame && width && height) frame = requestAnimationFrame(render)
@@ -161,6 +170,7 @@ export const createWorld: CreateWorld = (container, places, onSelect) => {
   // --- Drawing ---
 
   const projected = new Vector3()
+  let homeDistance = 1
   /** The pin as it appears on screen, or null when it is behind the camera. */
   const project = (i: number): ScreenPin | null => {
     const foot = feet[i]!
@@ -172,22 +182,43 @@ export const createWorld: CreateWorld = (container, places, onSelect) => {
       return [((projected.x + 1) / 2) * width, ((1 - projected.y) / 2) * height] as const
     }
     const [footX, footY] = toScreen(foot.y)
+    if (i >= places.length) return { id: spots[i]!.id, x: footX, y: footY, footX, footY, radius: 0, depth }
     const [x, y] = toScreen(foot.y + STEM * radius)
     const pixels = radius / (depth * unitsPerPixel(height))
-    return { id: places[i]!.id, x, y, footX, footY, radius: pixels, depth }
+    return { id: spots[i]!.id, x, y, footX, footY, radius: pixels, depth }
   }
 
-  const placeLabel = (element: HTMLElement, i: number) => {
+  /** Returns the area the label takes up, if it is in view. */
+  const placeLabel = (element: HTMLElement, i: number): Rect[] => {
     const pin = i < 0 ? null : project(i)
     const inView = pin && pin.x > 0 && pin.x < width && pin.y > 0 && pin.y < height
     element.style.display = inView ? 'block' : 'none'
-    if (!inView) return
-    if (element.textContent !== places[i]!.name) element.textContent = places[i]!.name
+    if (!inView) return []
+    if (element.textContent !== spots[i]!.name) element.textContent = spots[i]!.name
     const { offsetWidth, offsetHeight } = element
     const left = Math.max(8, Math.min(width - offsetWidth - 8, pin.x - offsetWidth / 2))
     const above = pin.y - pin.radius - offsetHeight - 8
     const top = above < 8 ? pin.y + pin.radius + 8 : above
     element.style.transform = `translate(${Math.round(left)}px,${Math.round(top)}px)`
+    return [{ left: left - 4, top: top - 4, right: left + offsetWidth + 4, bottom: top + offsetHeight + 4 }]
+  }
+
+  const drawNames = (taken: Rect[]) => {
+    const zoom = controls.getDistance() / homeDistance
+    const inView = ({ x, y }: ScreenPin) => x > -20 && x < width + 20 && y > -20 && y < height + 20
+    const heads: ScreenPin[] = []
+    const candidates = spots.flatMap((_, i) => {
+      if (!isShown(i)) return []
+      const pin = project(i)
+      if (!pin || !inView(pin)) return []
+      if (i < places.length) heads.push(pin)
+      if (i === selected || i === hovered || !names.fits(i, zoom)) return []
+      return names.candidate(i, pin.x, pin.y, pin.radius)
+    })
+    names.draw(candidates, heads, taken, { width, height }, (i) => {
+      const { x, y, z } = feet[i]!
+      return isHidden(field, camera.position, { x, y: y + 1, z })
+    })
   }
 
   function render(now: number) {
@@ -215,12 +246,14 @@ export const createWorld: CreateWorld = (container, places, onSelect) => {
       terrain.setRing(0, 0, 0)
     }
     renderer.render(scene, camera)
-    placeLabel(selectedLabel, selected)
-    placeLabel(hoverLabel, hovered === selected ? -1 : hovered)
+    drawNames([
+      ...placeLabel(selectedLabel, selected),
+      ...placeLabel(hoverLabel, hovered === selected ? -1 : hovered),
+    ])
     if (moving) invalidate()
   }
 
-  const isShown = (i: number) => i === selected || !visible || visible.has(places[i]!.id)
+  const isShown = (i: number) => i === selected || !visible || visible.has(spots[i]!.id)
   const refreshPins = () => {
     pins.update(isShown, (i) => done.has(places[i]!.id), selected)
     if (hovered >= 0 && !isShown(hovered)) setHovered(-1)
@@ -245,8 +278,9 @@ export const createWorld: CreateWorld = (container, places, onSelect) => {
     // Pins shrink as they get more crowded, within limits that stay readable and clickable.
     const home = overview(field, camera.aspect)
     const gap = field.spacing / (home.distance * unitsPerPixel(height))
-    const pixels = Math.min(7, Math.max(2.8, gap * 0.2))
+    const pixels = Math.min(8, Math.max(4.6, gap * 0.2))
     pins.setSize(Math.min(0.6, field.spacing * 0.09), pixels * unitsPerPixel(height))
+    homeDistance = home.distance
     controls.maxDistance = home.distance * 1.25
     if (atHome) {
       if (flight) flight.to = home
@@ -365,6 +399,7 @@ export const createWorld: CreateWorld = (container, places, onSelect) => {
       listeners.abort()
       controls.dispose()
       terrain.dispose()
+      scenery.dispose()
       pins.dispose()
       renderer.dispose()
       renderer.forceContextLoss()

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
-import type { CreateWorld, Place, World } from '../types'
+import type { CreateWorld, Label, Place, World } from '../types'
 import { App } from './App'
 import { STORAGE_KEY, importProgress } from './progress'
 
@@ -12,10 +12,16 @@ const places: Place[] = [
   { id: 'hollow-tower', name: 'Hollow Tower', category: 'tower', x: 1500, y: -2500, elevation: 300, source: 'https://example.com/tower' },
 ]
 
-function setup(list: Place[] = places) {
+const labels: Label[] = [
+  { id: 'lake-harbour', name: 'Sample Harbour Lake', x: 130, y: -60, kind: 'water' },
+  { id: 'ridge-north', name: 'Long Ridge', x: 10, y: 20, kind: 'peak' },
+  { id: 'ridge-south', name: 'Long Ridge', x: 30, y: 40, kind: 'peak' },
+]
+
+function setup(list: Place[] = places, extra: Label[] = []) {
   const world: World = { setVisible: vi.fn(), setDone: vi.fn(), select: vi.fn(), dispose: vi.fn() }
   const create = vi.fn<CreateWorld>(() => world)
-  render(<App places={list} createWorld={create} />)
+  render(<App places={list} labels={extra} createWorld={create} />)
   return { world, create, input: screen.getByRole('combobox') as HTMLInputElement }
 }
 
@@ -34,7 +40,7 @@ test('lists places and disposes the world on unmount', () => {
   ]
   const dispose = vi.fn()
   const createWorld = vi.fn(() => ({ setVisible() {}, setDone() {}, select() {}, dispose }))
-  const { unmount } = render(<App places={places} createWorld={createWorld} />)
+  const { unmount } = render(<App places={places} labels={[]} createWorld={createWorld} />)
   expect(screen.getByText('Place A')).toBeTruthy()
   expect(createWorld).toHaveBeenCalledOnce()
   unmount()
@@ -200,14 +206,14 @@ test('a failing 3D view still shows the list and an alert', () => {
   const create = vi.fn<CreateWorld>(() => {
     throw new Error('no WebGL')
   })
-  render(<App places={places} createWorld={create} />)
+  render(<App places={places} labels={[]} createWorld={create} />)
   expect(screen.getByRole('alert').textContent).toContain('The 3D map could not start')
   expect(screen.getAllByRole('option')).toHaveLength(4)
 })
 
 test('a click on the map selects a place, and null clears the selection', () => {
   const { world, create } = setup()
-  const onSelect = create.mock.calls[0]![2]
+  const onSelect = create.mock.calls[0]![3]
   act(() => onSelect('hollow-tower'))
   expect(world.select).toHaveBeenLastCalledWith('hollow-tower')
   expect(document.querySelector('.detail')).toBeTruthy()
@@ -216,13 +222,63 @@ test('a click on the map selects a place, and null clears the selection', () => 
   expect(document.querySelector('.detail')).toBeNull()
 })
 
-test('sample sources are plain text and https sources are links', () => {
+test('details show no source, link or objmap text', () => {
   setup()
-  fireEvent.click(option('Émile Shrine'))
-  expect(screen.getByText('Sample data')).toBeTruthy()
-  expect(screen.queryByRole('link', { name: 'example.com' })).toBeNull()
   fireEvent.click(option('Hollow Tower'))
-  expect(screen.getByRole('link', { name: 'example.com' }).getAttribute('href')).toBe('https://example.com/tower')
+  const detail = document.querySelector('.detail')!
+  expect(detail.querySelector('a')).toBeNull()
+  expect(detail.textContent).not.toMatch(/Source|example\.com|objmap/i)
+})
+
+test('labels stay out of the list and the count until a query matches them', () => {
+  setup(places, labels)
+  expect(screen.getAllByRole('option')).toHaveLength(4)
+  expect(screen.getByText('4 places')).toBeTruthy()
+  expect(screen.queryByRole('option', { name: /Long Ridge/ })).toBeNull()
+})
+
+test('a query lists a place and a label, with both counts in the status', () => {
+  const { input } = setup(places, labels)
+  fireEvent.change(input, { target: { value: 'harbour' } })
+  expect(option('Sample Harbour Lake')).toBeTruthy()
+  expect(screen.getByText('1 place, 1 name')).toBeTruthy()
+  expect(screen.getByText('Water, name only')).toBeTruthy()
+})
+
+test('repeated label names give one row, while the map shows every match', () => {
+  const { world, input } = setup(places, labels)
+  fireEvent.change(input, { target: { value: 'long ridge' } })
+  expect(screen.getAllByRole('option')).toHaveLength(1)
+  expect(screen.getByText('0 places, 1 name')).toBeTruthy()
+  expect(world.setVisible).toHaveBeenLastCalledWith(new Set(['ridge-north', 'ridge-south']))
+})
+
+test('choosing a label selects it with no Done box, no height and no change to the tally', () => {
+  const { world, input } = setup(places, labels)
+  fireEvent.change(input, { target: { value: 'lake' } })
+  fireEvent.click(option('Sample Harbour Lake'))
+  expect(world.select).toHaveBeenLastCalledWith('lake-harbour')
+  expect(screen.queryByLabelText('Done')).toBeNull()
+  expect(screen.queryByText('Height')).toBeNull()
+  expect(screen.getByText('Name only. There is nothing to check off here.')).toBeTruthy()
+  expect(document.querySelector('.tally')!.textContent).toContain('of 4')
+})
+
+test('?place= restores a selected label', () => {
+  history.replaceState(null, '', '/?place=lake-harbour')
+  const { world } = setup(places, labels)
+  expect(world.select).toHaveBeenLastCalledWith('lake-harbour')
+  expect(document.getElementById('detail-name')?.textContent).toBe('Sample Harbour Lake')
+})
+
+test('hiding every category still finds labels by query', () => {
+  const { input } = setup(places, labels)
+  for (const c of ['Settlements', 'Stables', 'Shrines', 'Towers']) {
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(c) }))
+  }
+  fireEvent.change(input, { target: { value: 'lake' } })
+  expect(option('Sample Harbour Lake')).toBeTruthy()
+  expect(screen.getByText('0 places, 1 name')).toBeTruthy()
 })
 
 test('copy link writes the place URL to the clipboard', async () => {
