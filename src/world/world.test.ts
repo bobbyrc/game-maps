@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { Place } from '../types'
-import { HALF_SPAN, MAX_RELIEF, createField, isHidden, niceStep } from './field'
+import { HALF_SPAN, HEIGHT_EXAGGERATION, MAX_RELIEF, createField, isHidden, niceStep } from './field'
 import { pickPin, type ScreenPin } from './pick'
 import { cameraPosition, closeUp, flyBetween, overview, poseOf, strayed } from './view'
 
@@ -57,6 +57,23 @@ describe('field', () => {
     expect(field.heights.every(Number.isFinite)).toBe(true)
     expect(field.contourStep).toBeGreaterThan(0)
     expect(field.halfZ).toBeGreaterThan(0)
+  })
+
+  test('odd marker heights make no spikes or pits, and pins stay on the surface', () => {
+    // An even slope up to the east, with every 23rd marker far above or below it.
+    const slope = Array.from({ length: 299 }, (_, i) => {
+      const x = ((i * 0.618034) % 1) * 10_000
+      const odd = i % 2 ? 997 : -110
+      return place(`p${i}`, x, (i / 299) * 8000, i % 23 === 5 ? odd : x / 25)
+    })
+    const field = createField(slope)
+    const unit = ((HALF_SPAN * 2) / 10_000) * HEIGHT_EXAGGERATION
+    for (const p of slope) {
+      const pin = field.locate(p)
+      const drawnElevation = (pin.y - field.seaLevel) / unit
+      expect(Math.abs(drawnElevation - p.x / 25)).toBeLessThan(45)
+      expect(pin.y).toBe(field.heightAt(pin.x, pin.z))
+    }
   })
 
   test('knows when a hill is in the way', () => {

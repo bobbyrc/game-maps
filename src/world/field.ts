@@ -18,6 +18,10 @@ const EDGE_START = 1.2
 const EDGE_END = 1.8
 const EDGE_DROP = 9
 const CONTOUR_LINES = 18
+/** Each height is settled against this many nearest places, itself included... */
+const NEIGHBOURS = 9
+/** ...but on a sparser map every place is needed to give the chart any shape. */
+const MIN_PLACES_TO_SETTLE = 30
 
 export interface Point {
   x: number
@@ -38,13 +42,14 @@ export interface Field {
   heights: Float32Array
   /** 1 on the solid chart, falling to 0 at its edge. */
   mask: Float32Array
-  /** Scene height of the highest place. */
+  /** Scene height of the highest settled elevation. */
   top: number
   /** Scene height of sea level, so contour lines sit on round elevations. */
   seaLevel: number
   contourStep: number
   /** Typical gap between neighbouring places. */
   spacing: number
+  /** Where a place stands: on the drawn surface, whatever its own elevation. */
   locate(place: Place): Point
   heightAt(x: number, z: number): number
 }
@@ -66,10 +71,26 @@ function range(values: number[]): [min: number, max: number] {
   return values.reduce(([lo, hi], v) => [Math.min(lo, v), Math.max(hi, v)], [Infinity, -Infinity])
 }
 
+/**
+ * Elevations are those of markers, some of them on top of tall structures, so neighbours can differ
+ * sharply. The median of the nearest few follows the ground and ignores the odd one out.
+ */
+function settledElevations(places: readonly Place[]): number[] {
+  if (places.length < MIN_PLACES_TO_SETTLE) return places.map((p) => p.elevation)
+  return places.map((p) => {
+    const nearest = places
+      .map((q) => ({ away: (q.x - p.x) ** 2 + (q.y - p.y) ** 2, elevation: q.elevation }))
+      .sort((a, b) => a.away - b.away)
+      .slice(0, NEIGHBOURS)
+    return nearest.map((q) => q.elevation).sort((a, b) => a - b)[NEIGHBOURS >> 1]!
+  })
+}
+
 export function createField(places: readonly Place[]): Field {
   const [west, east] = range(places.map((p) => p.x))
   const [south, north] = range(places.map((p) => p.y))
-  const [low, high] = range(places.map((p) => p.elevation))
+  const elevations = settledElevations(places)
+  const [low, high] = range(elevations)
 
   const span = Math.max(east - west, north - south, MIN_SPAN_METRES)
   const scale = (HALF_SPAN * 2) / span
@@ -83,11 +104,11 @@ export function createField(places: readonly Place[]): Field {
   const sceneZ = (y: number) => ((south + north) / 2 - y) * scale
   const xs = Float64Array.from(places, (p) => sceneX(p.x))
   const zs = Float64Array.from(places, (p) => sceneZ(p.y))
-  const hs = Float64Array.from(places, (p) => (p.elevation - low) * heightScale)
+  const hs = Float64Array.from(elevations, (elevation) => (elevation - low) * heightScale)
 
   // Every place pulls the surface towards its own elevation, weighted by 1/distance^4. The softening
   // rounds the summits and stops two places on the same spot dividing by zero.
-  const softening = (spacing * 0.55) ** 2
+  const softening = (spacing * 0.7) ** 2
   const interpolate = (x: number, z: number) => {
     let sum = 0
     let total = 0
