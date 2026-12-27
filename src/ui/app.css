@@ -1,15 +1,16 @@
-/* A chart table at night: ink plates, a map-border strip, and lamplight as the only accent. */
+/* An atlas on a desk in daylight: paper panels with a map-border strip, and one ink-red accent. */
 :root {
-  color-scheme: dark;
-  --bg: #0f1720; /* BACKGROUND in src/theme.ts */
-  --plate: #15202bf5;
-  --raised: #20303e;
-  --line: #34475a;
-  --edge: #74899c;
-  --ink: #edf1f4;
-  --ink-soft: #adbbc8;
-  --lamp: #ffdca8;
-  --warn: #ffb4a6;
+  color-scheme: light;
+  --bg: #6fa9bd; /* BACKGROUND in src/theme.ts */
+  --plate: #fbf5e6;
+  --field: #fffdf6;
+  --raised: #f0e6cd;
+  --line: #d9c9a3;
+  --edge: #8a7850;
+  --ink: #2a241a;
+  --ink-soft: #635840;
+  --lamp: #9a2f22;
+  --warn: #a11a1a;
   --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
   --keyboard: 0px;
   --free: 392px; /* where the map starts: the control panel plus its margins */
@@ -67,12 +68,12 @@ button {
   inset: 0 0 0 var(--free);
 }
 
-/* The terrain is lighter than the page, so its cut edge has to fade out beside the panel. */
+/* Land dragged up to the panel fades into the sea-coloured page instead of being cut off. */
 .view::after {
   content: '';
   position: absolute;
   inset: 0 auto 0 0;
-  width: min(48px, 8%); /* must end before the first pin: a dimmed pin means done */
+  width: min(48px, 8%);
   background: linear-gradient(90deg, var(--bg), transparent);
   pointer-events: none;
 }
@@ -83,7 +84,7 @@ button {
   border: 1px solid var(--line);
   border-radius: 4px;
   background: var(--plate);
-  box-shadow: 0 8px 32px #0008;
+  box-shadow: 0 4px 20px #20304055;
 }
 
 /* The alternating strip that frames a printed chart. */
@@ -182,7 +183,7 @@ h1 {
   padding: 0 44px 0 12px;
   border: 1px solid var(--edge);
   border-radius: 4px;
-  background: var(--bg);
+  background: var(--field);
   font-size: 16px;
 }
 
@@ -236,7 +237,7 @@ h1 {
   align-items: center;
   min-height: 44px;
   padding: 4px 10px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: 4px;
   background: var(--raised);
   text-align: left;
@@ -345,6 +346,26 @@ h1 {
 .result-done::before {
   content: '✓ ';
   color: var(--lamp);
+}
+
+/* A name without a pin: a short rule where a place has its symbol. */
+.name-mark {
+  flex: none;
+  width: 16px;
+  height: 0;
+  border-top: 2px solid var(--edge);
+}
+
+.result-kind {
+  color: var(--ink-soft);
+  font-size: 12px;
+  text-align: right;
+}
+
+.name-only {
+  padding: 12px 0 4px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-soft);
 }
 
 .result[aria-selected='true'] {
@@ -511,7 +532,7 @@ a {
   padding: 0 12px;
   border: 1px solid var(--edge);
   border-radius: 4px;
-  background: var(--bg);
+  background: var(--field);
   font-size: 16px;
 }
 

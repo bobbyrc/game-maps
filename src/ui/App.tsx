@@ -8,22 +8,31 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react'
 import { flushSync } from 'react-dom'
-import { CATEGORY_STYLE } from '../theme'
-import { CATEGORIES, type Category, type CreateWorld, type Place, type World } from '../types'
+import { CATEGORY_STYLE, KIND_LABEL } from '../theme'
+import {
+  CATEGORIES,
+  type Category,
+  type CreateWorld,
+  type Label,
+  type Place,
+  type World,
+} from '../types'
 import { formatView, parseView, type ViewState } from '../url'
 import { Detail, Icon } from './Detail'
 import { STORAGE_KEY, exportProgress, importProgress, loadProgress, saveProgress } from './progress'
-import { searchPlaces } from './search'
+import { searchLabels, searchPlaces } from './search'
 import './app.css'
 
 interface Props {
   places: readonly Place[]
+  labels: readonly Label[]
   createWorld: CreateWorld
 }
 
-function initialView(places: readonly Place[]): ViewState {
+function initialView(places: readonly Place[], labels: readonly Label[]): ViewState {
   const view = parseView(location.search)
-  return places.some((p) => p.id === view.place) ? view : { ...view, place: null }
+  const known = places.some((p) => p.id === view.place) || labels.some((l) => l.id === view.place)
+  return known ? view : { ...view, place: null }
 }
 
 function isEditable(target: EventTarget | null) {
@@ -33,8 +42,8 @@ function isEditable(target: EventTarget | null) {
   )
 }
 
-export function App({ places, createWorld }: Props) {
-  const [view, setView] = useState<ViewState>(() => initialView(places))
+export function App({ places, labels, createWorld }: Props) {
+  const [view, setView] = useState<ViewState>(() => initialView(places, labels))
   const [init] = useState(loadProgress)
   const [done, setDone] = useState(init.done)
   const [problem, setProblem] = useState(init.problem)
@@ -53,11 +62,29 @@ export function App({ places, createWorld }: Props) {
     () => searchPlaces(places, view.hidden, view.query),
     [places, view.hidden, view.query],
   )
-  const active = results.find((p) => p.id === activeId) ?? (view.query.trim() ? results[0] : undefined)
-  const selected = places.find((p) => p.id === view.place)
+  const labelMatches = useMemo(() => searchLabels(labels, view.query), [labels, view.query])
+  // The source repeats names of long features; one row per name is enough.
+  const names = useMemo(() => {
+    const seen = new Set(results.map((p) => p.name))
+    return labelMatches.filter((l) => {
+      if (seen.has(l.name)) return false
+      seen.add(l.name)
+      return true
+    })
+  }, [labelMatches, results])
+  const options: (Place | Label)[] = [...results, ...names]
+  const active = options.find((o) => o.id === activeId) ?? (view.query.trim() ? options[0] : undefined)
+  const selected = places.find((p) => p.id === view.place) ?? labels.find((l) => l.id === view.place)
+  // Labels are on the map only when the query is blank or they match it.
+  const shown = useMemo(() => {
+    const ids = new Set(results.map((p) => p.id))
+    for (const l of view.query.trim() ? labelMatches : labels) ids.add(l.id)
+    return ids
+  }, [results, labelMatches, labels, view.query])
   const doneCount = places.filter((p) => done.has(p.id)).length
   const percent = places.length ? Math.round((doneCount / places.length) * 100) : 0
   const present = CATEGORIES.filter((c) => places.some((p) => p.category === c))
+  const nameCount = names.length ? `, ${names.length} ${names.length === 1 ? 'name' : 'names'}` : ''
   const emptyText =
     places.length === 0
       ? 'This map has no places yet.'
@@ -104,12 +131,12 @@ export function App({ places, createWorld }: Props) {
   function onSearchKey(event: ReactKeyboardEvent<HTMLInputElement>) {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
-      if (!results.length) return
-      const i = results.findIndex((p) => p.id === active?.id)
-      const last = results.length - 1
+      if (!options.length) return
+      const i = options.findIndex((o) => o.id === active?.id)
+      const last = options.length - 1
       const next =
         event.key === 'ArrowDown' ? Math.min(i + 1, last) : i < 0 ? last : Math.max(i - 1, 0)
-      setActiveId(results[next]!.id)
+      setActiveId(options[next]!.id)
     } else if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
       if (active) choose(active.id, inputRef.current)
     } else if (event.key === 'Escape' && view.query) {
@@ -156,7 +183,7 @@ export function App({ places, createWorld }: Props) {
   // Creates the view once: the callback reads only refs and functional state updates.
   useEffect(() => {
     try {
-      worldRef.current = createWorld(viewRef.current!, places, (id) => {
+      worldRef.current = createWorld(viewRef.current!, places, labels, (id) => {
         if (id === null) return clearPlace()
         const focused = document.activeElement
         choose(id, viewRef.current?.contains(focused) ? (focused as HTMLElement) : listRef.current)
@@ -169,19 +196,19 @@ export function App({ places, createWorld }: Props) {
       worldRef.current?.dispose()
       worldRef.current = null
     }
-  }, [places, createWorld])
+  }, [places, labels, createWorld])
 
   useEffect(() => {
-    worldRef.current?.setVisible(new Set(results.map((p) => p.id)))
-  }, [results, places, createWorld])
+    worldRef.current?.setVisible(shown)
+  }, [shown, places, labels, createWorld])
 
   useEffect(() => {
     worldRef.current?.setDone(done)
-  }, [done, places, createWorld])
+  }, [done, places, labels, createWorld])
 
   useEffect(() => {
     worldRef.current?.select(view.place)
-  }, [view.place, places, createWorld])
+  }, [view.place, places, labels, createWorld])
 
   useEffect(() => {
     // Safari throws when replaceState is called too often.
@@ -339,6 +366,7 @@ export function App({ places, createWorld }: Props) {
             <h2>
               <span role="status">
                 {results.length} {results.length === 1 ? 'place' : 'places'}
+                {nameCount}
               </span>
             </h2>
             {view.hidden.length > 0 && (
@@ -355,7 +383,7 @@ export function App({ places, createWorld }: Props) {
               </button>
             )}
           </div>
-          {results.length === 0 && (
+          {options.length === 0 && (
             <div className="empty">
               <p>{emptyText}</p>
               {view.query && (
@@ -394,6 +422,21 @@ export function App({ places, createWorld }: Props) {
                 </li>
               )
             })}
+            {names.map((l) => (
+              <li
+                key={l.id}
+                id={`result-${l.id}`}
+                role="option"
+                aria-selected={l.id === view.place}
+                className={`result${l === active ? ' is-active' : ''}`}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => choose(l.id, listRef.current)}
+              >
+                <span className="name-mark" aria-hidden="true" />
+                <span className="result-name">{l.name}</span>
+                <span className="result-kind">{KIND_LABEL[l.kind]}, name only</span>
+              </li>
+            ))}
           </ul>
           <footer className="progress">
             <button type="button" className="button" onClick={exportFile}>
@@ -419,12 +462,14 @@ export function App({ places, createWorld }: Props) {
           key={selected.id}
           place={selected}
           done={done.has(selected.id)}
-          visible={results.includes(selected)}
+          visible={shown.has(selected.id)}
           takeFocus={opener.current !== null}
           onDone={(on) => setDoneFor(selected.id, on)}
           onReveal={() => {
             setActiveId(null)
-            setView((v) => ({ ...v, query: '', hidden: v.hidden.filter((c) => c !== selected.category) }))
+            // Only places can be hidden by category; labels never show the hidden note.
+            const category = 'category' in selected ? selected.category : null
+            setView((v) => ({ ...v, query: '', hidden: v.hidden.filter((c) => c !== category) }))
           }}
           onClose={clearPlace}
         />

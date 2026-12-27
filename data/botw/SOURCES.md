@@ -11,7 +11,7 @@ Credit: the [objmap](https://github.com/zeldamods/objmap) project by zeldamods.
 
 | File (under `https://objmap.zeldamods.org/game_files/`) | Used for | SHA-256 |
 |---|---|---|
-| `map_summary/MainField/static.json` | positions, heights, categories | `db50e3f1b36f7b6ad701f666c8266dd1d9a30f4dc1a5d66f1c4ca766cc12be02` |
+| `map_summary/MainField/static.json` | positions, heights, categories, label positions | `db50e3f1b36f7b6ad701f666c8266dd1d9a30f4dc1a5d66f1c4ca766cc12be02` |
 | `text/StaticMsg/LocationMarker.json` | place names other than shrines | `308965ed16ba7beffc31356d12e361d8f163fb2e29bc54e61d4eae6490b80dff` |
 | `text/StaticMsg/Dungeon.json` | shrine names only | `e3999ac097acded5d2f94f1d7c262e26b38db9c672957d004b0396c6c632f068` |
 
@@ -33,7 +33,7 @@ Download the three files into an empty directory, then run (Node 24 or later):
     node scripts/import-botw.ts <directory>
 
 The script reads those copies, stops on missing names or malformed positions, and rewrites
-`places.json`. It never contacts the site.
+`places.json` and `labels.json`. It never contacts the site.
 
 ## Conversion
 
@@ -52,7 +52,15 @@ The source gives `X`, `Y`, `Z` in game units: X runs east, Y is height and Z run
   which looks like a placeholder.
 - **Kara Kara Bazaar** is a settlement. The source's other checkpoints and both tech labs are
   landmarks.
-- **Landmarks with a height of exactly 0** are dropped (491 labels): 0 looks like "not set".
+- **Locations with a height of exactly 0** go to `labels.json` as names with a position and no height,
+  because 0 looks like "not set". They are not places: no pin, not on the done list, not in its totals.
+- **Label kinds** (peak, water, forest, plain, ruins, crossing, other) are guessed from whole words in
+  the name by our own rule. The source has no kinds, so a kind may be wrong.
+- **Repeated labels:** the 491 labels include repeated names, because the source marks long features
+  such as rivers several times. All are kept.
+- **A zero-height label that shares a save flag** with another label would be dropped as a second label
+  for one place. None does today.
+- **One source name** has a trailing space, which is trimmed.
 - **Rooms inside Hyrule Castle** are dropped (14 labels).
 - **Two labels for one place** (Great Plateau, Tanagar Canyon Course): the lower one is kept.
 
@@ -69,11 +77,24 @@ The source gives `X`, `Y`, `Z` in game units: X runs east, Y is height and Z run
 | landmark | 118 | only those with a height |
 | korok | 0 | left out on purpose |
 
+| Label kind (`labels.json`) | Count |
+|---|---|
+| other | 174 |
+| water | 162 |
+| plain | 62 |
+| peak | 52 |
+| forest | 23 |
+| crossing | 10 |
+| ruins | 8 |
+
+`labels.json` holds 491 names with a position and no height, so the labels have no `elevation`.
+
 ## Gaps and known inaccuracies
 
 - **Missing:** the four Divine Beasts (Vah Ruta, Vah Rudania, Vah Medoh, Vah Naboris). The source
   file has no position for them.
-- **Missing:** the 491 labels without a height, which include many mountains, lakes and plains.
+- **Missing heights:** the 491 labels have no height, because the source gives 0 for them, which we
+  do not treat as a height. They include many mountains, lakes and plains.
 - **Heights are marker heights, not ground heights.** Compared with BOTWmap's height table, shrines
   are typically about 14 units higher, stables about 44 and towers 37 to 95. Flight Range (293
   higher) and Abandoned North Mine (159 higher) are the furthest off.
