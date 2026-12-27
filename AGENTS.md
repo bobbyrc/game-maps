@@ -1,0 +1,9 @@
+# game-maps
+
+- Artwork, terrain, icons and descriptions are original. Never add, trace or imitate Nintendo map
+  images, characters, logos or icons, and never copy another map site's text, art or database.
+- Location data is facts only (name, category, coordinates), each with a `source` URL whose licence
+  permits reuse. Never invent coordinates for a real place.
+- `src/types.ts` and `src/url.ts` are shared interfaces, and `package.json` is the shared dependency
+  list: do not change them inside a stream; ask the coordinator.
+- Before calling work done: `npm test && npm run build`.
