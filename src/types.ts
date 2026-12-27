@@ -18,11 +18,11 @@ export interface Place {
   id: string
   name: string
   category: Category
-  /** Metres east of the map origin. */
+  /** Game units east of the map origin. */
   x: number
-  /** Metres north of the map origin. */
+  /** Game units north of the map origin. */
   y: number
-  /** Metres above sea level. */
+  /** Raw game height in game units; 0 is not sea level. */
   elevation: number
   /** URL the facts came from, or "sample" for made-up placeholder data. */
   source: string
