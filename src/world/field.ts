@@ -1,7 +1,7 @@
 import type { Place } from '../types'
 
 // The relief chart as plain numbers. Scene units: x east, y up, z south, centred on the data, with
-// the longer side of the data always HALF_SPAN * 2 long, whatever distance it covers in metres.
+// the longer side of the data always HALF_SPAN * 2 long, however many game units it covers.
 
 export const HALF_SPAN = 100
 /** Real slopes look flat from the air, so heights are stretched by this much... */
@@ -10,7 +10,7 @@ export const HEIGHT_EXAGGERATION = 2.5
 export const MAX_RELIEF = 46
 
 const GRID = 280
-const MIN_SPAN_METRES = 100
+const MIN_SPAN = 100
 /** A single row of places still gets a chart at least this wide relative to its length. */
 const MIN_ASPECT = 0.45
 /** The chart is solid to EDGE_START times the data's half-size and has dissolved by EDGE_END. */
@@ -44,8 +44,8 @@ export interface Field {
   mask: Float32Array
   /** Scene height of the highest settled elevation. */
   top: number
-  /** Scene height of sea level, so contour lines sit on round elevations. */
-  seaLevel: number
+  /** Scene height of elevation 0, so contour lines sit on round elevations. */
+  zeroLevel: number
   contourStep: number
   /** Typical gap between neighbouring places. */
   spacing: number
@@ -92,7 +92,7 @@ export function createField(places: readonly Place[]): Field {
   const elevations = settledElevations(places)
   const [low, high] = range(elevations)
 
-  const span = Math.max(east - west, north - south, MIN_SPAN_METRES)
+  const span = Math.max(east - west, north - south, MIN_SPAN)
   const scale = (HALF_SPAN * 2) / span
   const halfX = Math.max(((east - west) / 2) * scale, HALF_SPAN * MIN_ASPECT)
   const halfZ = Math.max(((north - south) / 2) * scale, HALF_SPAN * MIN_ASPECT)
@@ -163,7 +163,7 @@ export function createField(places: readonly Place[]): Field {
     heights,
     mask,
     top: relief && relief * heightScale,
-    seaLevel: -low * heightScale,
+    zeroLevel: -low * heightScale,
     contourStep: niceStep((relief || 10) / CONTOUR_LINES) * heightScale,
     spacing,
     locate(place) {

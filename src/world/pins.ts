@@ -77,9 +77,9 @@ const fragmentShader = /* glsl */ `
       color = tint * (0.55 + 0.55 * light) + 0.25 * pow(light, 12.0) * (1.0 - vDone);
       // Finished places are hollow as well as dim.
       color = mix(color, uBackground * 0.7, vDone * (1.0 - vChosen) * (1.0 - smoothstep(0.5 - edge, 0.5 + edge, r)));
-      // A dark rim keeps crowded heads apart; the chosen one wears a white band instead.
-      vec3 rim = mix(uBackground * 0.5, vec3(1.0), vChosen);
-      color = mix(color, rim, smoothstep(-edge, edge, r - mix(0.86, 0.74, vChosen)));
+      // A dark rim keeps crowded heads apart. The chosen one adds a white band outside it.
+      color = mix(color, uBackground * 0.5, smoothstep(-edge, edge, r - mix(0.86, 0.64, vChosen)));
+      color = mix(color, vec3(1.0), vChosen * smoothstep(-edge, edge, r - 0.76));
     }
     float haze = smoothstep(uHaze.x, uHaze.y, vDepth) * 0.5 * (1.0 - vChosen);
     gl_FragColor = vec4(mix(color, uBackground, haze), alpha);

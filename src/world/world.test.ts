@@ -70,7 +70,7 @@ describe('field', () => {
     const unit = ((HALF_SPAN * 2) / 10_000) * HEIGHT_EXAGGERATION
     for (const p of slope) {
       const pin = field.locate(p)
-      const drawnElevation = (pin.y - field.seaLevel) / unit
+      const drawnElevation = (pin.y - field.zeroLevel) / unit
       expect(Math.abs(drawnElevation - p.x / 25)).toBeLessThan(45)
       expect(pin.y).toBe(field.heightAt(pin.x, pin.z))
     }

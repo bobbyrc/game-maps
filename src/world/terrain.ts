@@ -32,7 +32,7 @@ const fragmentShader = /* glsl */ `
   uniform vec3 uShade;
   uniform vec3 uSlope;
   uniform vec3 uLine;
-  uniform float uSeaLevel;
+  uniform float uZeroLevel;
   uniform float uContourStep;
   uniform float uRelief;
   uniform vec2 uHaze;
@@ -86,7 +86,7 @@ const fragmentShader = /* glsl */ `
     float light = clamp(dot(normal, normalize(vec3(-0.6, 0.55, -0.5))), 0.0, 1.0);
     vec3 color = mix(uShade, uSlope, light * (0.35 + 0.65 * height));
 
-    float level = (ground.z - uSeaLevel) / uContourStep;
+    float level = (ground.z - uZeroLevel) / uContourStep;
     // Dead-level ground at a contour's own elevation would otherwise light up as one solid patch.
     float sloping = smoothstep(0.00002, 0.0002, 1.0 - normal.y);
     float minor = lines(level, 0.5) * (0.26 + 0.3 * height);
@@ -147,7 +147,7 @@ export function createTerrain(field: Field, shared: Shared) {
       uLine: { value: new Color('#9bd3e6') },
       uHeights: { value: texture },
       uReach: { value: new Vector2(reachX, reachZ) },
-      uSeaLevel: { value: field.seaLevel },
+      uZeroLevel: { value: field.zeroLevel },
       uContourStep: { value: field.contourStep },
       uRelief: { value: MAX_RELIEF },
       uRing: { value: new Vector2() },
