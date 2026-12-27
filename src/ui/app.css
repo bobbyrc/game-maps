@@ -12,6 +12,7 @@
   --warn: #ffb4a6;
   --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
   --keyboard: 0px;
+  --free: 392px; /* where the map starts: the control panel plus its margins */
 }
 
 * {
@@ -60,14 +61,20 @@ button {
   white-space: nowrap;
 }
 
-/* The faint graticule shows until the 3D view paints over it, or if it cannot start. */
+/* Starts beside the panel, because the 3D view centres the chart in whatever space it is given. */
 .view {
   position: fixed;
-  inset: 0;
-  background:
-    linear-gradient(#ffffff0a 1px, transparent 1px) 0 0 / 96px 96px,
-    linear-gradient(90deg, #ffffff0a 1px, transparent 1px) 0 0 / 96px 96px,
-    var(--bg);
+  inset: 0 0 0 var(--free);
+}
+
+/* The terrain is lighter than the page, so its cut edge has to fade out beside the panel. */
+.view::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: min(48px, 8%); /* must end before the first pin: a dimmed pin means done */
+  background: linear-gradient(90deg, var(--bg), transparent);
+  pointer-events: none;
 }
 
 .plate {
@@ -521,8 +528,9 @@ a {
 }
 
 .view-failed {
+  right: 16px;
   bottom: 48px;
-  left: 392px;
+  left: var(--free);
   max-width: 320px;
   padding: 12px 16px;
   color: var(--warn);
@@ -556,13 +564,14 @@ a {
   }
 }
 
-/* Two plates side by side would cover most of the map, so the open place takes over. */
+/* Two plates would cover most of the map, so an open place takes the panel's spot. */
 @media (max-width: 1100px) {
   .has-place .controls {
     display: none;
   }
 
-  .has-place .view-failed {
+  .detail {
+    right: auto;
     left: 16px;
   }
 }
@@ -674,8 +683,15 @@ a {
     left: 8px;
   }
 
-  .view-failed,
-  .has-place .view-failed {
+  .view {
+    left: 0;
+  }
+
+  .view::after {
+    content: none;
+  }
+
+  .view-failed {
     inset: 40px 8px auto;
     max-width: none;
   }
